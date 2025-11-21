@@ -1,0 +1,16 @@
+tmp/
+bin/
+
+*.exe
+*.dll
+*.so
+*.dylib
+
+gas-station
+main
+.env
+
+.DS_Store
+Thumbs.db
+
+.vscode/
