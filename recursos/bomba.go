@@ -62,7 +62,7 @@ func NovaBomba(id int, tiposCombustivel []string) *Bomba {
 
 	bomba.Slots = append(bomba.Slots, NovoSlot(1, tiposSlot1));
 
-	tiposSlot2 := []string{};
+	var tiposSlot2 []string;
 	if len(tiposCombustivel) > 2 {
 		tiposSlot2 = tiposCombustivel[2:];
 	} else {
