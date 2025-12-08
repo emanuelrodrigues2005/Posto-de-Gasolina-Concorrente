@@ -2,11 +2,13 @@ package modelo
 
 import (
 	"fmt"
+	"math/rand"
 	"sync"
 	"time"
 )
 
-func precoPorLitro(tipoCombustivel string) float64 {
+// PrecoPorLitro retorna o preço por litro do combustível
+func PrecoPorLitro(tipoCombustivel string) float64 {
 	switch tipoCombustivel {
 	case "Gasolina":
 		return 6.17
@@ -22,25 +24,28 @@ func precoPorLitro(tipoCombustivel string) float64 {
 	}
 }
 
+// Carro representa um veículo que será abastecido
 type Carro struct {
-	Id int
-	Tanque float64
+	Id              int
+	Tanque          float64
 	TipoCombustivel string
-	Mutex sync.Mutex
+	LitrosDesejados float64
+	Mutex           sync.Mutex
 }
 
 var tiposCombustivelValidos = map[string]bool{
-	"Gasolina": true,
-	"Etanol": true,
-	"Diesel": true,
+	"Gasolina":          true,
+	"Etanol":            true,
+	"Diesel":            true,
 	"Gasolina Aditivada": true,
 }
 
 var (
 	idCarroCounter int
-	idCarroMutex sync.Mutex
+	idCarroMutex   sync.Mutex
 )
 
+// NovoCarro cria um novo carro com tanque e demanda aleatórios
 func NovoCarro(tipoCombustivel string) *Carro {
 	idCarroMutex.Lock()
 	idCarroCounter++
@@ -51,56 +56,53 @@ func NovoCarro(tipoCombustivel string) *Carro {
 		panic("Tipo de combustível inválido para o carro.")
 	}
 
+	// Tanque inicial entre 5 e 20 litros
+	tanqueInicial := 5.0 + rand.Float64()*15.0
+	// Litros desejados entre 10 e 40 litros
+	litrosDesejados := 10.0 + rand.Float64()*30.0
+
 	return &Carro{
-		Id: id,
+		Id:              id,
 		TipoCombustivel: tipoCombustivel,
-		Tanque: 5.0,
+		Tanque:          tanqueInicial,
+		LitrosDesejados: litrosDesejados,
 	}
 }
 
-func (c *Carro) Abastecer(litros float64) (*RegistroAbastecimento, error) {
+// Abastecer simula o processo de abastecimento do carro
+func (c *Carro) Abastecer() *RegistroAbastecimento {
 	c.Mutex.Lock()
 	defer c.Mutex.Unlock()
 
-	if litros <= 0 {
-		return nil, fmt.Errorf("quantidade de litros inválida para abastecimento")
+	litros := c.LitrosDesejados
+	
+	// Ajusta a quantidade se exceder o limite do tanque
+	if c.Tanque + litros > 50 {
+		litros = 50 - c.Tanque
 	}
 
-	if c.Tanque+litros > 50 {
-		return nil, fmt.Errorf("o tanque do carro não pode exceder 50 litros (atualmente: %.2f)", c.Tanque)
-	}
-
-	fmt.Printf("Abastecendo o carro %d com %.2f litros de %s...\n", c.Id, litros, c.TipoCombustivel)
-	soneca := 100 + int(10*litros)
-	time.Sleep(time.Duration(soneca) * time.Millisecond)
+	// Simula o tempo de abastecimento proporcional aos litros
+	tempoAbastecimento := 100 + int(10*litros)
+	time.Sleep(time.Duration(tempoAbastecimento) * time.Millisecond)
+	
 	c.Tanque += litros
-	fmt.Println("Carro abastecido com sucesso!")
 
 	registro := &RegistroAbastecimento{
-		CarroId: c.Id,
-		Litros: litros,
+		CarroId:         c.Id,
+		Litros:          litros,
 		TipoCombustivel: c.TipoCombustivel,
-		ValorTotal: litros * precoPorLitro(c.TipoCombustivel),
-		DiaHora: time.Now().Format("2006-01-02 15:04:05"),
+		ValorTotal:      litros * PrecoPorLitro(c.TipoCombustivel),
+		DiaHora:         time.Now().Format("2006-01-02 15:04:05"),
 	}
 
-	return registro, nil
+	return registro
 }
 
+// RegistroAbastecimento guarda os dados de um abastecimento realizado
 type RegistroAbastecimento struct {
-	CarroId int
-	Litros float64
+	CarroId         int
+	Litros          float64
 	TipoCombustivel string
-	ValorTotal float64
-	DiaHora string
-}
-
-func NovoRegistroAbastecimento(carroId int, tipoCombustivel string, litrosAbastecidos float64, valorTotal float64) *RegistroAbastecimento {
-	return &RegistroAbastecimento{
-		CarroId: carroId,
-		Litros: litrosAbastecidos,
-		TipoCombustivel: tipoCombustivel,
-		ValorTotal: valorTotal,
-		DiaHora: time.Now().Format("2006-01-02 15:04:05"),
-	}
+	ValorTotal      float64
+	DiaHora         string
 }
