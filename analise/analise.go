@@ -24,12 +24,12 @@ type RegistroFaturamento struct {
 
 // EstatisticasAnalise armazena dados agregados
 type EstatisticasAnalise struct {
-	TotalRegistros      int
-	TotalFaturamento    float64
-	TotalLitros         float64
-	CarrosAtendidos     map[int]bool
-	FaturamentoPorTipo  map[string]float64
-	LitrosPorTipo       map[string]float64
+	TotalRegistros       int
+	TotalFaturamento     float64
+	TotalLitros          float64
+	CarrosAtendidos      map[int]bool
+	FaturamentoPorTipo   map[string]float64
+	LitrosPorTipo        map[string]float64
 	AtendimentosPorBomba map[int]int
 }
 
@@ -84,58 +84,47 @@ func lerArquivoFaturamento(nomeArquivo string) ([]RegistroFaturamento, error) {
 			continue
 		}
 
-		// Parse da linha: DataHora | Bomba X | Slot Y | Carro Z | TipoCombustivel | Litros | R$ Valor
-		partes := strings.Split(linha, "|")
+		// Ignora cabeçalho CSV
+		if strings.HasPrefix(linha, "Data_Hora;") {
+			continue
+		}
+
+		// Parse da linha CSV: DataHora;Bomba;Slot;Carro;TipoCombustivel;Litros;Valor
+		partes := strings.Split(linha, ";")
 		if len(partes) < 7 {
 			fmt.Printf("⚠️  Linha %d ignorada (formato inválido)\n", linhaNum)
 			continue
 		}
 
 		registro := RegistroFaturamento{}
+		// CSV: DataHora;Bomba;Slot;Carro;TipoCombustivel;Litros;Valor
 		registro.DataHora = strings.TrimSpace(partes[0])
 
-		// Extrai número da bomba
-		bombaStr := strings.TrimSpace(partes[1])
-		if strings.HasPrefix(bombaStr, "Bomba ") {
-			bombaStr = strings.TrimPrefix(bombaStr, "Bomba ")
-			if bombaID, err := strconv.Atoi(bombaStr); err == nil {
-				registro.BombaID = bombaID
-			}
+		// Bomba (já é número no CSV)
+		if bombaID, err := strconv.Atoi(strings.TrimSpace(partes[1])); err == nil {
+			registro.BombaID = bombaID
 		}
 
-		// Extrai número do slot
-		slotStr := strings.TrimSpace(partes[2])
-		if strings.HasPrefix(slotStr, "Slot ") {
-			slotStr = strings.TrimPrefix(slotStr, "Slot ")
-			if slotID, err := strconv.Atoi(slotStr); err == nil {
-				registro.SlotID = slotID
-			}
+		// Slot (já é número no CSV)
+		if slotID, err := strconv.Atoi(strings.TrimSpace(partes[2])); err == nil {
+			registro.SlotID = slotID
 		}
 
-		// Extrai número do carro
-		carroStr := strings.TrimSpace(partes[3])
-		if strings.HasPrefix(carroStr, "Carro ") {
-			carroStr = strings.TrimPrefix(carroStr, "Carro ")
-			if carroID, err := strconv.Atoi(carroStr); err == nil {
-				registro.CarroID = carroID
-			}
+		// Carro (já é número no CSV)
+		if carroID, err := strconv.Atoi(strings.TrimSpace(partes[3])); err == nil {
+			registro.CarroID = carroID
 		}
 
+		// Tipo de combustível
 		registro.TipoCombustivel = strings.TrimSpace(partes[4])
 
-		// Extrai litros
-		litrosStr := strings.TrimSpace(partes[5])
-		litrosStr = strings.TrimSuffix(litrosStr, " Litros")
-		litrosStr = strings.TrimSpace(litrosStr)
-		if litros, err := strconv.ParseFloat(litrosStr, 64); err == nil {
+		// Litros (já é número no CSV)
+		if litros, err := strconv.ParseFloat(strings.TrimSpace(partes[5]), 64); err == nil {
 			registro.Litros = litros
 		}
 
-		// Extrai valor
-		valorStr := strings.TrimSpace(partes[6])
-		valorStr = strings.TrimPrefix(valorStr, "R$")
-		valorStr = strings.TrimSpace(valorStr)
-		if valor, err := strconv.ParseFloat(valorStr, 64); err == nil {
+		// Valor (já é número no CSV)
+		if valor, err := strconv.ParseFloat(strings.TrimSpace(partes[6]), 64); err == nil {
 			registro.Valor = valor
 		}
 

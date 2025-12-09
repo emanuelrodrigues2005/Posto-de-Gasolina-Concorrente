@@ -36,6 +36,15 @@ build:
 	go build -o bin/$(APP_NAME)$(EXT) $(MAIN_FILE)
 	@echo ">>> Build finalizado em bin/$(APP_NAME)$(EXT)"
 
+test:
+	@echo ">>> Executando testes unitarios..."
+	go test -v ./...
+	@echo ">>> Testes concluidos."
+
+race:
+	@echo ">>> Executando com Race Detector..."
+	go run -race $(MAIN_FILE)
+
 clean:
 	@echo ">>> Limpando cache do Go..."
 	go clean
@@ -48,9 +57,10 @@ help:
 	@echo.
 	@echo "--- COMANDOS DISPONIVEIS (GAS STATION) ---"
 	@echo "make install   : Instala tudo (libs + air) - Use na primeira vez"
-	@echo "make dev     : Roda em modo desenvolvimento (Hot Reload)"
-	@echo "make build   : Gera o executavel na pasta bin/"
-	@echo "make run     : Roda o projeto uma vez"
-	@echo "make test    : Roda os testes unitarios"
-	@echo "make clean   : Remove executaveis antigos"
+	@echo "make dev       : Roda em modo desenvolvimento (Hot Reload)"
+	@echo "make build     : Gera o executavel na pasta bin/"
+	@echo "make run       : Roda o projeto uma vez"
+	@echo "make test      : Roda os testes unitarios"
+	@echo "make race      : Roda com Race Detector (detecta race conditions)"
+	@echo "make clean     : Remove executaveis antigos"
 	@echo.

@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gas-station/modelo"
-	"github.com/gas-station/operacao"
-	"github.com/gas-station/recursos"
+	"github.com/PP-DC-UFRPE/projeto-da-2a-va-si-ema-de-gerenciamento-de-panificadora/modelo"
+	"github.com/PP-DC-UFRPE/projeto-da-2a-va-si-ema-de-gerenciamento-de-panificadora/operacao"
+	"github.com/PP-DC-UFRPE/projeto-da-2a-va-si-ema-de-gerenciamento-de-panificadora/recursos"
 )
 
 // Testes unitários do sistema
@@ -77,33 +77,43 @@ func TestOcuparLiberarRecurso(t *testing.T) {
 	tipos := []string{"Gasolina", "Etanol"}
 	bomba := recursos.NovaBomba(1, tipos)
 
-	// Tenta ocupar recurso
-	slot, mangueira, sucesso := bomba.TentarOcuparRecurso("Gasolina")
+	// Tenta ocupar primeiro recurso
+	slot1, mangueira1, sucesso1 := bomba.TentarOcuparRecurso("Gasolina")
 
-	if !sucesso {
-		t.Fatal("Deveria conseguir ocupar recurso livre")
+	if !sucesso1 {
+		t.Fatal("Deveria conseguir ocupar primeiro recurso livre")
 	}
 
-	if slot == nil || mangueira == nil {
+	if slot1 == nil || mangueira1 == nil {
 		t.Fatal("Slot ou mangueira retornados são nil")
 	}
 
-	// Tenta ocupar o mesmo recurso novamente (deve falhar)
-	_, _, sucesso2 := bomba.TentarOcuparRecurso("Gasolina")
+	// Tenta ocupar segundo slot (deve conseguir pois bomba tem 2 slots)
+	slot2, mangueira2, sucesso2 := bomba.TentarOcuparRecurso("Etanol")
 
-	if sucesso2 {
-		t.Error("Não deveria conseguir ocupar recurso já ocupado")
+	if !sucesso2 {
+		t.Fatal("Deveria conseguir ocupar segundo slot")
 	}
 
-	// Libera recurso
-	bomba.LiberarRecurso(slot, mangueira)
-
-	// Agora deve conseguir ocupar novamente
+	// Tenta ocupar quando todos os slots estão ocupados (deve falhar)
 	_, _, sucesso3 := bomba.TentarOcuparRecurso("Gasolina")
 
-	if !sucesso3 {
+	if sucesso3 {
+		t.Error("Não deveria conseguir ocupar quando todos os slots estão ocupados")
+	}
+
+	// Libera primeiro recurso
+	bomba.LiberarRecurso(slot1, mangueira1)
+
+	// Agora deve conseguir ocupar novamente
+	_, _, sucesso4 := bomba.TentarOcuparRecurso("Gasolina")
+
+	if !sucesso4 {
 		t.Error("Deveria conseguir ocupar recurso após liberar")
 	}
+
+	// Limpa o segundo recurso
+	bomba.LiberarRecurso(slot2, mangueira2)
 }
 
 // TestPostoGasolina testa a criação do posto
@@ -148,9 +158,7 @@ func TestConcorrenciaBasica(t *testing.T) {
 	wg.Wait()
 
 	// Verifica se processou carros
-	posto.Estatisticas.mutex.Lock()
-	atendidos := posto.Estatisticas.CarrosAtendidos
-	posto.Estatisticas.mutex.Unlock()
+	atendidos, _, _ := posto.ObterEstatisticas()
 
 	if atendidos == 0 {
 		t.Error("Nenhum carro foi atendido")
@@ -268,11 +276,7 @@ func TestEstatisticas(t *testing.T) {
 	wg.Wait()
 
 	// Verifica estatísticas
-	posto.Estatisticas.mutex.Lock()
-	atendidos := posto.Estatisticas.CarrosAtendidos
-	faturamento := posto.Estatisticas.TotalFaturado
-	litros := posto.Estatisticas.LitrosVendidos
-	posto.Estatisticas.mutex.Unlock()
+	atendidos, faturamento, litros := posto.ObterEstatisticas()
 
 	if atendidos == 0 {
 		t.Error("Estatísticas não foram atualizadas (carros atendidos)")
@@ -345,4 +349,48 @@ func BenchmarkConcorrencia(b *testing.B) {
 		posto.Encerrar()
 		wg.Wait()
 	}
+}
+
+// TestVariedadeCombustiveis testa se o sistema suporta todos os tipos de combustível
+func TestVariedadeCombustiveis(t *testing.T) {
+	fila := make(chan *modelo.Carro, 10)
+	var wg sync.WaitGroup
+
+	posto := operacao.NovoPostoGasolina(4, fila, &wg)
+	posto.IniciarOperacao()
+
+	// Tipos de combustível disponíveis
+	tipos := []string{"Gasolina", "Etanol", "Diesel", "Gasolina Aditivada"}
+
+	// Envia 3 carros de cada tipo (12 carros total)
+	for _, tipo := range tipos {
+		for i := 0; i < 3; i++ {
+			carro := modelo.NovoCarro(tipo)
+			fila <- carro
+		}
+	}
+
+	// Pequeno delay para processar
+	time.Sleep(500 * time.Millisecond)
+
+	posto.Encerrar()
+	wg.Wait()
+
+	// Verifica se todos foram atendidos
+	atendidos, faturamento, litros := posto.ObterEstatisticas()
+
+	if atendidos != 12 {
+		t.Errorf("Esperado 12 carros atendidos, obteve %d", atendidos)
+	}
+
+	if faturamento == 0 {
+		t.Error("Faturamento não deveria ser zero")
+	}
+
+	if litros == 0 {
+		t.Error("Litros vendidos não deveriam ser zero")
+	}
+
+	t.Logf("✅ Todos os tipos de combustível processados com sucesso!")
+	t.Logf("   Carros: %d | Faturamento: R$ %.2f | Litros: %.2f", atendidos, faturamento, litros)
 }

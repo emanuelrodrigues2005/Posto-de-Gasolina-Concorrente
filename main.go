@@ -8,20 +8,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/gas-station/modelo"
-	"github.com/gas-station/operacao"
+	"github.com/PP-DC-UFRPE/projeto-da-2a-va-si-ema-de-gerenciamento-de-panificadora/config"
+	"github.com/PP-DC-UFRPE/projeto-da-2a-va-si-ema-de-gerenciamento-de-panificadora/modelo"
+	"github.com/PP-DC-UFRPE/projeto-da-2a-va-si-ema-de-gerenciamento-de-panificadora/operacao"
 )
-
-// Configurações do sistema
-const (
-	numCarros           = 30  // threads produtoras
-	numBombas           = 3   // recursos/workers
-	intervaloChegadaMin = 200 // ms
-	intervaloChegadaMax = 800 // ms
-	capacidadeFila      = 15  // buffer do canal
-)
-
-var tiposCombustivel = []string{"Gasolina", "Etanol", "Diesel", "Gasolina Aditivada"}
 
 func main() {
 	// Configuração inicial
@@ -33,22 +23,22 @@ func main() {
 	// Inicialização do posto
 	log.Println("Inicializando posto de gasolina...")
 
-	fila := make(chan *modelo.Carro, capacidadeFila)
+	fila := make(chan *modelo.Carro, config.TAMANHO_FILA_ESPERA)
 
 	var wg sync.WaitGroup
 
-	posto := operacao.NovoPostoGasolina(numBombas, fila, &wg)
+	posto := operacao.NovoPostoGasolina(config.NUM_BOMBAS, fila, &wg)
 	posto.IniciarOperacao()
 
 	// Monitor de estatísticas em background
 	go monitorarEstatisticas(posto)
 
 	// Loop de produção de carros
-	log.Printf("\nIniciando chegada de %d carros...\n", numCarros)
+	log.Printf("\nIniciando chegada de %d carros...\n", config.NUM_CARROS)
 
-	for i := 1; i <= numCarros; i++ {
+	for i := 1; i <= config.NUM_CARROS; i++ {
 		// Escolhe tipo de combustível aleatório
-		tipo := tiposCombustivel[rand.Intn(len(tiposCombustivel))]
+		tipo := config.TiposCombustivelDisponiveis[rand.Intn(len(config.TiposCombustivelDisponiveis))]
 
 		carro := modelo.NovoCarro(tipo)
 
@@ -65,9 +55,7 @@ func main() {
 		}
 
 		// Intervalo entre chegadas
-		intervalo := intervaloChegadaMin +
-			rand.Intn(intervaloChegadaMax-intervaloChegadaMin)
-		time.Sleep(time.Duration(intervalo) * time.Millisecond)
+		time.Sleep(time.Duration(config.INTERVALO_CHEGADA_CARROS) * time.Millisecond)
 	}
 
 	log.Println("\nTodos os carros foram enviados para a fila")
@@ -75,8 +63,8 @@ func main() {
 	// Encerramento
 	log.Println("\nAguardando últimos carros serem atendidos...")
 
-	posto.Encerrar()   // Fecha o canal
-	wg.Wait()          // Aguarda todas as bombas terminarem
+	posto.Encerrar() // Fecha o canal
+	wg.Wait()        // Aguarda todas as bombas terminarem
 
 	log.Println("Posto encerrado com sucesso")
 
@@ -95,14 +83,14 @@ func exibirCabecalho() {
 	fmt.Println("Simulação de Concorrência em Go")
 	fmt.Println(strings.Repeat("=", 60))
 	fmt.Printf("\nCONFIGURAÇÃO DA SIMULAÇÃO:\n")
-	fmt.Printf("   • Carros (threads):     %d\n", numCarros)
-	fmt.Printf("   • Bombas (workers):     %d\n", numBombas)
-	fmt.Printf("   • Capacidade da fila:   %d\n", capacidadeFila)
-	fmt.Printf("   • Tipos de combustível: %d\n", len(tiposCombustivel))
+	fmt.Printf("   • Carros (threads):     %d\n", config.NUM_CARROS)
+	fmt.Printf("   • Bombas (workers):     %d\n", config.NUM_BOMBAS)
+	fmt.Printf("   • Capacidade da fila:   %d\n", config.TAMANHO_FILA_ESPERA)
+	fmt.Printf("   • Tipos de combustível: %d\n", len(config.TiposCombustivelDisponiveis))
 	fmt.Println()
 
 	fmt.Println("PREÇOS (R$/litro):")
-	for _, tipo := range tiposCombustivel {
+	for _, tipo := range config.TiposCombustivelDisponiveis {
 		preco := modelo.PrecoPorLitro(tipo)
 		fmt.Printf("  %s: R$ %.2f\n", tipo, preco)
 	}
@@ -111,22 +99,15 @@ func exibirCabecalho() {
 
 // monitorarEstatisticas exibe stats periódicas (QA)
 func monitorarEstatisticas(posto *operacao.PostoGasolina) {
-	ticker := time.NewTicker(5 * time.Second)
+	ticker := time.NewTicker(time.Duration(config.INTERVALO_ESTATISTICAS) * time.Second)
 	defer ticker.Stop()
 
 	for range ticker.C {
-		posto.Estatisticas.mutex.Lock()
+		atendidos, faturamento, _ := posto.ObterEstatisticas()
 		fila := len(posto.FilaEspera)
-		atendidos := posto.Estatisticas.CarrosAtendidos
-		faturamento := posto.Estatisticas.TotalFaturado
-		posto.Estatisticas.mutex.Unlock()
 
 		// Verifica se foi encerrado
-		posto.encerraMutex.Lock()
-		encerrado := posto.Encerrado
-		posto.encerraMutex.Unlock()
-
-		if encerrado {
+		if posto.EstaEncerrado() {
 			return
 		}
 
@@ -141,19 +122,15 @@ func exibirAnaliseQualidade(posto *operacao.PostoGasolina) {
 	fmt.Println("ANÁLISE DE QUALIDADE")
 	fmt.Println(strings.Repeat("=", 60))
 
-	posto.Estatisticas.mutex.Lock()
-	carrosAtendidos := posto.Estatisticas.CarrosAtendidos
-	faturamentoTotal := posto.Estatisticas.TotalFaturado
-	litrosVendidos := posto.Estatisticas.LitrosVendidos
-	posto.Estatisticas.mutex.Unlock()
+	carrosAtendidos, faturamentoTotal, litrosVendidos := posto.ObterEstatisticas()
 
-	taxaSucesso := float64(carrosAtendidos) / float64(numCarros) * 100
+	taxaSucesso := float64(carrosAtendidos) / float64(config.NUM_CARROS) * 100
 	ticketMedio := 0.0
 	if carrosAtendidos > 0 {
 		ticketMedio = faturamentoTotal / float64(carrosAtendidos)
 	}
 
-	fmt.Printf("Taxa de Atendimento:  %.2f%% (%d/%d)\n", taxaSucesso, carrosAtendidos, numCarros)
+	fmt.Printf("Taxa de Atendimento:  %.2f%% (%d/%d)\n", taxaSucesso, carrosAtendidos, config.NUM_CARROS)
 	fmt.Printf("Ticket Médio:         R$ %.2f\n", ticketMedio)
 	fmt.Printf("Litros por Carro:     %.2fL\n", litrosVendidos/float64(carrosAtendidos))
 
@@ -171,7 +148,7 @@ func exibirAnaliseQualidade(posto *operacao.PostoGasolina) {
 		fmt.Println("  - Sistema operando com boa eficiência")
 	}
 
-	if float64(carrosAtendidos)/float64(numBombas) < 5 {
+	if float64(carrosAtendidos)/float64(config.NUM_BOMBAS) < 5 {
 		fmt.Println("  - Recursos subutilizados - considere reduzir bombas")
 	}
 

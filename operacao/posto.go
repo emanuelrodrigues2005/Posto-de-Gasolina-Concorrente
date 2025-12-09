@@ -6,8 +6,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/gas-station/modelo"
-	"github.com/gas-station/recursos"
+	"github.com/PP-DC-UFRPE/projeto-da-2a-va-si-ema-de-gerenciamento-de-panificadora/config"
+	"github.com/PP-DC-UFRPE/projeto-da-2a-va-si-ema-de-gerenciamento-de-panificadora/modelo"
+	"github.com/PP-DC-UFRPE/projeto-da-2a-va-si-ema-de-gerenciamento-de-panificadora/recursos"
 )
 
 // Estatisticas mantém o controle do desempenho do posto
@@ -32,10 +33,9 @@ type PostoGasolina struct {
 // NovoPostoGasolina cria um novo posto de gasolina
 func NovoPostoGasolina(numBombas int, fila chan *modelo.Carro, waitG *sync.WaitGroup) *PostoGasolina {
 	bombas := make([]*recursos.Bomba, numBombas)
-	tiposCombustivel := []string{"Gasolina", "Etanol", "Diesel", "Gasolina Aditivada"}
 
 	for i := 0; i < numBombas; i++ {
-		bombas[i] = recursos.NovaBomba(i+1, tiposCombustivel)
+		bombas[i] = recursos.NovaBomba(i+1, config.TiposCombustivelDisponiveis)
 	}
 
 	return &PostoGasolina{
@@ -112,10 +112,14 @@ func (p *PostoGasolina) atualizarEstatisticas(registro *modelo.RegistroAbastecim
 	p.Estatisticas.CarrosAtendidos++
 }
 
-// salvarFaturamento salva o registro de faturamento em arquivo
+// salvarFaturamento salva o registro de faturamento em arquivo formato CSV
 func (p *PostoGasolina) salvarFaturamento(registro *modelo.RegistroAbastecimento, bombaId, slotId int) {
 	p.ArquivoLock.Lock()
 	defer p.ArquivoLock.Unlock()
+
+	// Verifica se arquivo existe e está vazio para adicionar cabeçalho
+	fileInfo, _ := os.Stat("faturamento_posto.txt")
+	precisaCabecalho := fileInfo == nil || fileInfo.Size() == 0
 
 	f, erro := os.OpenFile("faturamento_posto.txt", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
 
@@ -126,7 +130,14 @@ func (p *PostoGasolina) salvarFaturamento(registro *modelo.RegistroAbastecimento
 
 	defer f.Close()
 
-	linha := fmt.Sprintf("%s | Bomba %d | Slot %d | Carro %d | %s | %.2f Litros | R$ %.2f\n",
+	// Escreve cabeçalho se arquivo for novo
+	if precisaCabecalho {
+		cabecalho := "Data_Hora;Bomba;Slot;Carro;Tipo_Combustivel;Litros;Valor_Total\n"
+		f.WriteString(cabecalho)
+	}
+
+	// Formato CSV (separado por ponto e vírgula)
+	linha := fmt.Sprintf("%s;%d;%d;%d;%s;%.2f;%.2f\n",
 		registro.DiaHora,
 		bombaId,
 		slotId,
@@ -143,7 +154,7 @@ func (p *PostoGasolina) salvarFaturamento(registro *modelo.RegistroAbastecimento
 
 // exibirEstatisticas exibe as estatísticas do posto periodicamente
 func (p *PostoGasolina) exibirEstatisticas() {
-	ticker := time.NewTicker(5 * time.Second)
+	ticker := time.NewTicker(time.Duration(config.INTERVALO_ESTATISTICAS) * time.Second)
 	defer ticker.Stop()
 
 	for range ticker.C {
@@ -192,4 +203,18 @@ func (p *PostoGasolina) ExibirEstatisticasFinais() {
 		fmt.Printf("Ticket Médio: R$ %.2f\n", ticketMedio)
 	}
 	fmt.Printf("============================================\n\n")
+}
+
+// ObterEstatisticas retorna uma cópia thread-safe das estatísticas
+func (p *PostoGasolina) ObterEstatisticas() (carrosAtendidos int, totalFaturado float64, litrosVendidos float64) {
+	p.Estatisticas.mutex.Lock()
+	defer p.Estatisticas.mutex.Unlock()
+	return p.Estatisticas.CarrosAtendidos, p.Estatisticas.TotalFaturado, p.Estatisticas.LitrosVendidos
+}
+
+// EstaEncerrado verifica se o posto está encerrado de forma thread-safe
+func (p *PostoGasolina) EstaEncerrado() bool {
+	p.encerraMutex.Lock()
+	defer p.encerraMutex.Unlock()
+	return p.Encerrado
 }
