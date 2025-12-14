@@ -122,10 +122,14 @@ func exibirAnaliseQualidade(posto *operacao.PostoGasolina) {
 	fmt.Println("ANÁLISE DE QUALIDADE")
 	fmt.Println(strings.Repeat("=", 60))
 
+	// Obtém as estatísticas do posto: número de carros atendidos, faturamento total e litros vendidos
 	carrosAtendidos, faturamentoTotal, litrosVendidos := posto.ObterEstatisticas()
 
+	// Calcula a taxa de sucesso (percentual de carros atendidos em relação ao total)
 	taxaSucesso := float64(carrosAtendidos) / float64(config.NUM_CARROS) * 100
+	// Inicializa o ticket médio (valor médio gasto por carro)
 	ticketMedio := 0.0
+	// Calcula o ticket médio apenas se houver carros atendidos (evita divisão por zero)
 	if carrosAtendidos > 0 {
 		ticketMedio = faturamentoTotal / float64(carrosAtendidos)
 	}
