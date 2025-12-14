@@ -274,9 +274,12 @@ func exibirAnaliseComparativa(stats *EstatisticasAnalise) {
 		fmt.Printf("  - Focar estratégia de vendas em %s\n", tipoMaisVendido)
 	}
 
+	// Calcula o ticket médio (valor médio gasto por carro)
 	ticketMedio := stats.TotalFaturamento / float64(len(stats.CarrosAtendidos))
+	// Verifica se o ticket médio é baixo (menor que R$ 50)
 	if ticketMedio < 50 {
 		fmt.Println("  - Ticket médio baixo - considerar promoções para aumentar volume")
+	// Verifica se o ticket médio é alto (maior que R$ 150)
 	} else if ticketMedio > 150 {
 		fmt.Println("  - Ticket médio alto - boa rentabilidade por cliente")
 	}
